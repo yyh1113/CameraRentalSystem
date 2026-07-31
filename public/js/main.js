@@ -58,6 +58,7 @@ async function loadLenses() {
     lenses = json.data;
     renderLensGrid(lenses);
     populateLensSelect(lenses);
+
   } catch (err) {
     grid.innerHTML = `<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">오류: ${err.message}</div>`;
   }
@@ -71,25 +72,47 @@ function renderCameraGrid(cameras) {
     return;
   }
 
-  grid.innerHTML = cameras.map(cam => {
-    const avail = parseInt(cam.available_stock, 10);
-    const total = parseInt(cam.total_stock, 10);
-    const isEmpty = avail === 0;
-    const isLow = avail > 0 && avail <= total / 2;
+  grid.classList.add('grouped-grid');
 
-    const stockBadgeClass = isEmpty ? 'empty' : isLow ? 'low' : 'available';
-    const stockLabel = isEmpty ? '재고 없음' : `${avail}대 가능`;
+  const groups = [
+    { key: 'dslr', title: 'DSLR', items: cameras.filter(cam => getCameraType(cam) === 'dslr') },
+    { key: 'mirrorless', title: 'MIRRORLESS', items: cameras.filter(cam => getCameraType(cam) === 'mirrorless') },
+    { key: 'film', title: 'FILM CAMERA', items: cameras.filter(cam => getCameraType(cam) === 'film') },
+  ];
+
+  grid.innerHTML = groups.map(group => {
+    if (group.items.length === 0) return '';
 
     return `
-      <div class="camera-card ${isEmpty ? 'out-of-stock' : ''}"
-           id="cam-${cam.id}"
-           onclick="${isEmpty ? '' : `selectCamera(${cam.id})`}">
-        <div class="camera-icon">📷</div>
-        <div class="camera-name">${escHtml(cam.name)}</div>
-        <div class="camera-desc">${escHtml(cam.description || '동아리 보유 장비')}</div>
-        <div class="camera-stock">
-          <span class="stock-badge ${stockBadgeClass}">${stockLabel}</span>
-          <span style="color:var(--text-muted);font-size:.65rem">${avail}/${total}</span>
+      <div class="equipment-group">
+        <div class="equipment-group-header">
+          <h3>${group.title}</h3>
+          <span>${group.items.length} models</span>
+        </div>
+        <div class="equipment-row-grid">
+          ${group.items.map(cam => {
+            const avail = parseInt(cam.available_stock, 10);
+            const total = parseInt(cam.total_stock, 10);
+            const isEmpty = avail === 0;
+            const isLow = avail > 0 && avail <= total / 2;
+
+            const stockBadgeClass = isEmpty ? 'empty' : isLow ? 'low' : 'available';
+            const stockLabel = isEmpty ? '재고 없음' : `${avail}대 가능`;
+
+            return `
+              <div class="camera-card ${isEmpty ? 'out-of-stock' : ''}"
+                   id="cam-${cam.id}"
+                   onclick="${isEmpty ? '' : `selectCamera(${cam.id})`}">
+                <div class="camera-icon">📷</div>
+                <div class="camera-name">${escHtml(cam.name)}</div>
+                <div class="camera-desc">${escHtml(cam.description || '동아리 보유 장비')}</div>
+                <div class="camera-stock">
+                  <span class="stock-badge ${stockBadgeClass}">${stockLabel}</span>
+                  <span style="color:var(--text-muted);font-size:.65rem">${avail}/${total}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
@@ -100,46 +123,62 @@ function renderLensGrid(lenses) {
   const grid = document.getElementById('lensGrid');
 
   if (lenses.length === 0) {
-    grid.innerHTML = '<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">등록된 렌즈가 없습니다.</div>';
+    grid.innerHTML = '<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">선택 가능한 렌즈가 없습니다.</div>';
     return;
   }
 
-  grid.innerHTML = lenses.map(lens => {
-    const avail = parseInt(lens.available_stock, 10);
-    const total = parseInt(lens.total_stock, 10);
-    const isEmpty = avail === 0;
-    const isLow = avail > 0 && avail <= total / 2;
+  grid.classList.add('grouped-grid');
 
-    const stockBadgeClass = isEmpty ? 'empty' : isLow ? 'low' : 'available';
-    const stockLabel = isEmpty ? '재고 없음' : `${avail}대 가능`;
+  const groups = [
+    { key: 'dslr', title: 'DSLR LENS', items: lenses.filter(lens => getLensType(lens) === 'dslr') },
+    { key: 'mirrorless', title: 'MIRRORLESS LENS', items: lenses.filter(lens => getLensType(lens) === 'mirrorless') },
+  ];
+
+  grid.innerHTML = groups.map(group => {
+    if (group.items.length === 0) return '';
 
     return `
-      <div class="lens-card ${isEmpty ? 'out-of-stock' : ''}"
-           id="lens-${lens.id}"
-           onclick="${isEmpty ? '' : `selectLens(${lens.id})`}">
-        <div class="lens-icon">◉</div>
-        <div class="lens-name">${escHtml(lens.name)}</div>
-        <div class="lens-desc">${escHtml(lens.description || lens.mount || '동아리 보유 렌즈')}</div>
-        <div class="lens-stock">
-          <span class="stock-badge ${stockBadgeClass}">${stockLabel}</span>
-          <span style="color:var(--text-muted);font-size:.65rem">${avail}/${total}</span>
+      <div class="equipment-group">
+        <div class="equipment-group-header">
+          <h3>${group.title}</h3>
+          <span>${group.items.length} models</span>
+        </div>
+        <div class="equipment-row-grid">
+          ${group.items.map(lens => {
+            const avail = parseInt(lens.available_stock, 10);
+            const total = parseInt(lens.total_stock, 10);
+            const isEmpty = avail === 0;
+            const isLow = avail > 0 && avail <= total / 2;
+
+            const stockBadgeClass = isEmpty ? 'empty' : isLow ? 'low' : 'available';
+            const stockLabel = isEmpty ? '재고 없음' : `${avail}대 가능`;
+
+            return `
+              <div class="lens-card ${isEmpty ? 'out-of-stock' : ''}"
+                   id="lens-${lens.id}"
+                   onclick="${isEmpty ? '' : `selectLens(${lens.id})`}">
+                <div class="lens-icon">◉</div>
+                <div class="lens-name">${escHtml(lens.name)}</div>
+                <div class="lens-desc">${escHtml(lens.description || lens.mount || '동아리 보유 렌즈')}</div>
+                <div class="lens-stock">
+                  <span class="stock-badge ${stockBadgeClass}">${stockLabel}</span>
+                  <span style="color:var(--text-muted);font-size:.65rem">${avail}/${total}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
       </div>
     `;
   }).join('');
 }
 
-
-function populateCameraSelect(cameras) {
-  const select = document.getElementById('cameraSelect');
-  select.innerHTML = '<option value="">-- 모델 선택 --</option>';
-
-  function getCameraType(camera) {
+function getCameraType(camera) {
   const text = `${camera.name} ${camera.description || ''}`.toLowerCase();
 
-  if (text.includes('film')) return 'film';
   if (text.includes('mirrorless')) return 'mirrorless';
   if (text.includes('dslr')) return 'dslr';
+  if (text.includes('film')) return 'film';
 
   return 'unknown';
 }
@@ -148,15 +187,26 @@ function getLensType(lens) {
   const text = `${lens.name} ${lens.description || ''} ${lens.mount || ''}`.toLowerCase();
 
   if (text.includes('sony') || text.includes('sony e')) return 'mirrorless';
-  if (
-    text.includes('canon') ||
-    text.includes('ef') ||
-    text.includes('ef-s')
-  ) {
-    return 'dslr';
-  }
+  if (text.includes('canon') || text.includes('ef') || text.includes('ef-s')) return 'dslr';
 
   return 'unknown';
+}
+
+function populateCameraSelect(cameras) {
+  const select = document.getElementById('cameraSelect');
+  select.innerHTML = '<option value="">-- 모델 선택 --</option>';
+
+function isCompatibleLens(camera, lens) {
+  if (!camera || !lens) return true;
+
+  const cameraType = getCameraType(camera);
+  const lensType = getLensType(lens);
+
+  if (cameraType === 'film') return false;
+  if (cameraType === 'mirrorless') return lensType === 'mirrorless';
+  if (cameraType === 'dslr') return lensType === 'dslr';
+
+  return true;
 }
 
   cameras.forEach(cam => {
@@ -184,8 +234,8 @@ function selectCamera(id, scrollToForm = true) {
   if (card) card.classList.add('selected');
 
   document.getElementById('cameraSelect').value = id;
-  
-  updateLensAvailabilityByCamera();
+
+  updateLensOptionsByCamera(true);
 
   if (scrollToForm) {
     document.getElementById('apply').scrollIntoView({ behavior: 'smooth' });
@@ -213,6 +263,63 @@ function populateLensSelect(lenses) {
       document.querySelectorAll('.lens-card').forEach(c => c.classList.remove('selected'));
     }
   };
+}
+
+function updateLensOptionsByCamera(showMessage = false) {
+  const lensSelect = document.getElementById('lensSelect');
+  const selectedCamera = cameras.find(cam => Number(cam.id) === Number(selectedCameraId));
+
+  if (!selectedCamera) {
+    populateLensSelect(lenses);
+    renderLensGrid(lenses);
+    lensSelect.disabled = false;
+    return;
+  }
+
+  const cameraType = getCameraType(selectedCamera);
+
+  if (cameraType === 'film') {
+    selectedLensId = null;
+    lensSelect.value = '';
+    lensSelect.disabled = true;
+    lensSelect.innerHTML = '<option value="">필름카메라는 렌즈 선택 불가</option>';
+
+    document.getElementById('lensGrid').innerHTML =
+      '<div class="lens-disabled-message">필름카메라는 렌즈를 선택할 수 없습니다.</div>';
+
+    if (showMessage) {
+      showAlert(document.getElementById('applyAlert'), '필름카메라는 렌즈를 선택할 수 없습니다.', 'error');
+    }
+
+    return;
+  }
+
+  lensSelect.disabled = false;
+
+  const compatibleLenses = lenses.filter(lens => {
+    if (parseInt(lens.available_stock, 10) <= 0) return true;
+    return isCompatibleLens(selectedCamera, lens);
+  });
+
+  if (selectedLensId) {
+    const selectedLens = lenses.find(lens => Number(lens.id) === Number(selectedLensId));
+
+    if (selectedLens && !isCompatibleLens(selectedCamera, selectedLens)) {
+      selectedLensId = null;
+      lensSelect.value = '';
+
+      if (showMessage) {
+        const message = cameraType === 'dslr'
+          ? 'DSLR 카메라는 DSLR 렌즈만 선택할 수 있습니다. 미러리스 렌즈 선택이 해제되었습니다.'
+          : '미러리스 카메라는 미러리스 렌즈만 선택할 수 있습니다. DSLR 렌즈 선택이 해제되었습니다.';
+
+        showAlert(document.getElementById('applyAlert'), message, 'error');
+      }
+    }
+  }
+
+  populateLensSelect(compatibleLenses);
+  renderLensGrid(compatibleLenses);
 }
 
 function updateLensAvailabilityByCamera() {
@@ -292,6 +399,19 @@ lensSelect.disabled = false;
 }
 
 function selectLens(id, scrollToForm = true) {
+  const selectedCamera = cameras.find(cam => Number(cam.id) === Number(selectedCameraId));
+  const lens = lenses.find(lens => Number(lens.id) === Number(id));
+
+  if (selectedCamera && lens && !isCompatibleLens(selectedCamera, lens)) {
+    const cameraType = getCameraType(selectedCamera);
+    const message = cameraType === 'dslr'
+      ? 'DSLR 카메라는 DSLR 렌즈만 선택할 수 있습니다.'
+      : '미러리스 카메라는 미러리스 렌즈만 선택할 수 있습니다.';
+
+    showAlert(document.getElementById('applyAlert'), message, 'error');
+    return;
+  }
+  
   selectedLensId = id;
 
   document.querySelectorAll('.lens-card').forEach(c => c.classList.remove('selected'));
@@ -305,6 +425,8 @@ function selectLens(id, scrollToForm = true) {
     document.getElementById('apply').scrollIntoView({ behavior: 'smooth' });
   }
 }
+
+
 
 // ── 신청 제출 ───────────────────────────────────────────────────────────────────
 

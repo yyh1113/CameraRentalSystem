@@ -26,7 +26,7 @@ app.set('trust proxy', 1);
 // ── 미들웨어 ───────────────────────────────────────────────────────────────────
 
 app.use(helmet({
-  contentSecurityPolicy: false, // 개발 편의를 위해 비활성화 (프로덕션에서는 설정 권장)
+  contentSecurityPolicy: false, // 개발 편의를 위해 비활성화
 }));
 
 app.use(cors({

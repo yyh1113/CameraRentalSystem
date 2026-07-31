@@ -138,7 +138,61 @@ router.post('/', async (req, res) => {
       });
     }
 
-    let lens = null;
+    const cameraType = getCameraType(camera);
+
+if (cameraType === 'film' && lensModelId) {
+  await client.query('ROLLBACK');
+  return res.status(400).json({
+    success: false,
+    message: '필름카메라는 렌즈를 선택할 수 없습니다.',
+  });
+}
+
+let lens = null;
+
+if (lensModelId) {
+  const lensResult = await client.query(
+    `SELECT id, name, available_stock, description, mount
+     FROM lens_models
+     WHERE id = $1
+     FOR UPDATE`,
+    [lensModelId]
+  );
+
+  if (lensResult.rows.length === 0) {
+    await client.query('ROLLBACK');
+    return res.status(404).json({ success: false, message: '존재하지 않는 렌즈 모델입니다.' });
+  }
+
+  lens = lensResult.rows[0];
+
+  if (lens.available_stock <= 0) {
+    await client.query('ROLLBACK');
+    return res.status(409).json({
+      success: false,
+      message: `[${lens.name}] 재고가 없습니다.`,
+    });
+  }
+
+  const lensType = getLensType(lens);
+
+  if (cameraType === 'mirrorless' && lensType !== 'mirrorless') {
+    await client.query('ROLLBACK');
+    return res.status(400).json({
+      success: false,
+      message: '미러리스 카메라는 미러리스 렌즈만 선택할 수 있습니다.',
+    });
+  }
+
+  if (cameraType === 'dslr' && lensType !== 'dslr') {
+    await client.query('ROLLBACK');
+    return res.status(400).json({
+      success: false,
+      message: 'DSLR 카메라는 DSLR 렌즈만 선택할 수 있습니다.',
+    });
+  }
+}
+
 
     if (lensModelId) {
       const lensResult = await client.query(
