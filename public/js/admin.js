@@ -145,6 +145,42 @@ async function loadRentals() {
   }
 }
 
+async function exportRentals() {
+  const btn = document.getElementById('exportExcelBtn');
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '파일 생성 중...';
+
+  try {
+    const res = await fetch('/api/rentals/export');
+
+    if (!res.ok) {
+      const json = await res.json().catch(() => ({}));
+      throw new Error(json.message || '엑셀 파일을 만들 수 없습니다.');
+    }
+
+    const blob = await res.blob();
+    const disposition = res.headers.get('Content-Disposition') || '';
+    const utf8Name = disposition.match(/filename\*=UTF-8''([^;]+)/i);
+    const fallbackName = `카메라_대여현황_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    const filename = utf8Name ? decodeURIComponent(utf8Name[1]) : fallbackName;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (err) {
+    alert(`오류: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = originalText;
+  }
+}
+
 function renderRentalsTable(rentals) {
   const wrap = document.getElementById('rentalsTableWrap');
 

@@ -53,6 +53,19 @@ async function initDb() {
   );
 `);
 
+await client.query(`
+  CREATE TABLE IF NOT EXISTS bag_inventory (
+    id INTEGER PRIMARY KEY DEFAULT 1,
+    total_stock INTEGER NOT NULL DEFAULT 12,
+    available_stock INTEGER NOT NULL DEFAULT 12,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT one_bag_inventory_row CHECK (id = 1),
+    CONSTRAINT bag_stock_non_negative CHECK (available_stock >= 0),
+    CONSTRAINT bag_available_lte_total CHECK (available_stock <= total_stock)
+  );
+`);
+
+
     await client.query(`
       CREATE TABLE IF NOT EXISTS rental_applications (
         id SERIAL PRIMARY KEY,
@@ -61,9 +74,10 @@ async function initDb() {
         contact VARCHAR(30) NOT NULL,
         camera_model_id INTEGER NOT NULL REFERENCES camera_models(id),
         lens_model_id INTEGER REFERENCES lens_models(id),
+        bag_count INTEGER NOT NULL DEFAULT 0,
         purpose TEXT,
         status VARCHAR(20) NOT NULL DEFAULT 'pending'
-          CHECK (status IN ('pending', 'approved', 'rejected', 'returned')),
+          CHECK (status IN ('pending', 'approved', 'rejected', 'returned', 'cancelled')),
         applied_at_ms BIGINT NOT NULL,
         applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         approved_at TIMESTAMPTZ,
@@ -71,6 +85,17 @@ async function initDb() {
         admin_note TEXT
       );
     `);
+
+await client.query(`
+  ALTER TABLE rental_applications
+  DROP CONSTRAINT IF EXISTS rental_applications_status_check;
+`);
+
+await client.query(`
+  ALTER TABLE rental_applications
+  ADD CONSTRAINT rental_applications_status_check
+  CHECK (status IN ('pending', 'approved', 'rejected', 'returned', 'cancelled'));
+`);
 
     await client.query(`
   ALTER TABLE rental_applications
@@ -89,8 +114,13 @@ async function initDb() {
     `);
 
       await client.query(`
-      TRUNCATE TABLE rental_applications, camera_models, lens_models
+      TRUNCATE TABLE rental_applications, camera_models, lens_models, bag_inventory
       RESTART IDENTITY CASCADE;
+      `);
+
+      await client.query(`
+      ALTER TABLE rental_applications
+      ADD COLUMN IF NOT EXISTS bag_count INTEGER NOT NULL DEFAULT 0;
       `);
 
     await client.query(`
@@ -183,6 +213,14 @@ await client.query(`
     ('Sony 16-50mm f3.5-5.6', 'Sony lens / A5000, A5100, A6000 only', 'Sony E', 3, 3),
     ('Viltrox 35mm f1.7', 'Sony lens / A5000, A5100, A6000 only', 'Sony E', 1, 1)
   ON CONFLICT (name) DO NOTHING;
+`);
+
+await client.query(`
+  INSERT INTO bag_inventory (id, total_stock, available_stock)
+  VALUES (1, 12, 12)
+  ON CONFLICT (id) DO UPDATE
+  SET total_stock = EXCLUDED.total_stock
+  WHERE bag_inventory.total_stock IS DISTINCT FROM EXCLUDED.total_stock;
 `);
 
 

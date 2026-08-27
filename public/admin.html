@@ -91,7 +91,10 @@
     <div id="tab-rentals" class="tab-content">
       <div class="page-header">
         <h1>신청 <em>현황</em></h1>
-        <button class="refresh-btn" onclick="loadRentals()">↺ 새로고침</button>
+        <div class="page-actions">
+          <button class="export-btn" id="exportExcelBtn" onclick="exportRentals()">↓ 엑셀로 내보내기</button>
+          <button class="refresh-btn" onclick="loadRentals()">↺ 새로고침</button>
+        </div>
       </div>
 
       <div class="filter-bar">

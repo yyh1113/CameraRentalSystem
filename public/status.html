@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>신청 조회 및 취소 | HY-FOCUS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body data-page="status">
+  <header class="site-header">
+    <div class="header-inner">
+      <a class="logo" href="/" aria-label="HY-FOCUS 홈">
+        <span class="logo-icon">⬡</span>
+        <span class="logo-text">HY-<em>FOCUS</em></span>
+      </a>
+      <nav class="header-nav">
+        <a href="/equipment" class="nav-link">장비</a>
+        <a href="/apply" class="nav-link">신청</a>
+        <a href="/status" class="nav-link active">조회·취소</a>
+        <a href="/admin" class="nav-link admin-link">관리자</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="subpage-main status-page-main">
+    <section class="page-heading">
+      <p class="hero-eyebrow">03 / STATUS</p>
+      <h1 class="section-title">조회 및 <em>취소</em></h1>
+      <p class="section-sub">학번으로 신청 내역을 확인합니다</p>
+    </section>
+
+    <section class="section check-section" id="check">
+      <div class="check-container">
+        <div class="check-input-row">
+          <input type="text" id="checkStudentId" placeholder="학번 입력" maxlength="12" />
+          <button type="button" onclick="checkStatus()">조회</button>
+        </div>
+        <div id="checkResult"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer"><p>© 2026 HY-FOCUS</p></footer>
+  <script src="/js/main.js"></script>
+</body>
+</html>

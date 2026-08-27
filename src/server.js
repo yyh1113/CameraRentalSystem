@@ -74,6 +74,18 @@ app.get('/admin*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/admin.html'));
 });
 
+app.get('/equipment', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/equipment.html'));
+});
+
+app.get('/apply', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/apply.html'));
+});
+
+app.get('/status', (req, res) => {
+  res.sendFile(path.join(__dirname, '../public/status.html'));
+});
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, '../public/index.html'));
 });

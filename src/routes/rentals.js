@@ -6,6 +6,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db');
+const { buildRentalWorkbook } = require('../services/rentalExcel');
 
 // ── 헬퍼 ──────────────────────────────────────────────────────────────────────
 
@@ -58,6 +59,7 @@ router.post('/', async (req, res) => {
     contact,
     camera_model_id,
     lens_model_id,
+    bag_requested,
     purpose,
   } = req.body;
 
@@ -71,6 +73,9 @@ router.post('/', async (req, res) => {
   lens_model_id === undefined || lens_model_id === null || lens_model_id === ''
     ? null
     : parsePositiveInteger(lens_model_id);
+
+  const bagRequested = bag_requested === true || bag_requested === 'true';
+  const bagCount = bagRequested ? 1 : 0;
 
   if (!validateStudentId(sid)) {
     return res.status(400).json({ success: false, message: '올바른 학번 형식이 아닙니다. (8~12자리 숫자)' });
@@ -140,14 +145,6 @@ router.post('/', async (req, res) => {
 
     const cameraType = getCameraType(camera);
 
-if (cameraType === 'film' && lensModelId) {
-  await client.query('ROLLBACK');
-  return res.status(400).json({
-    success: false,
-    message: '필름카메라는 렌즈를 선택할 수 없습니다.',
-  });
-}
-
 let lens = null;
 
 if (lensModelId) {
@@ -161,10 +158,39 @@ if (lensModelId) {
 
   if (lensResult.rows.length === 0) {
     await client.query('ROLLBACK');
-    return res.status(404).json({ success: false, message: '존재하지 않는 렌즈 모델입니다.' });
+    return res.status(404).json({
+      success: false,
+      message: '존재하지 않는 렌즈 모델입니다.',
+    });
   }
 
   lens = lensResult.rows[0];
+
+  const lensType = getLensType(lens);
+
+  if (cameraType === 'film') {
+    await client.query('ROLLBACK');
+    return res.status(400).json({
+      success: false,
+      message: '필름카메라는 렌즈 신청이 불가합니다.',
+    });
+  }
+
+  if (cameraType === 'mirrorless' && lensType !== 'mirrorless') {
+    await client.query('ROLLBACK');
+    return res.status(400).json({
+      success: false,
+      message: '미러리스 카메라에 맞는 렌즈가 아닙니다.',
+    });
+  }
+
+  if (cameraType === 'dslr' && lensType !== 'dslr') {
+    await client.query('ROLLBACK');
+    return res.status(400).json({
+      success: false,
+      message: 'DSLR 카메라에 맞는 렌즈가 아닙니다.',
+    });
+  }
 
   if (lens.available_stock <= 0) {
     await client.query('ROLLBACK');
@@ -173,75 +199,32 @@ if (lensModelId) {
       message: `[${lens.name}] 재고가 없습니다.`,
     });
   }
-
-  const lensType = getLensType(lens);
-
-  if (cameraType === 'mirrorless' && lensType !== 'mirrorless') {
-    await client.query('ROLLBACK');
-    return res.status(400).json({
-      success: false,
-      message: '미러리스 카메라는 미러리스 렌즈만 선택할 수 있습니다.',
-    });
-  }
-
-  if (cameraType === 'dslr' && lensType !== 'dslr') {
-    await client.query('ROLLBACK');
-    return res.status(400).json({
-      success: false,
-      message: 'DSLR 카메라는 DSLR 렌즈만 선택할 수 있습니다.',
-    });
-  }
 }
 
-
-    if (lensModelId) {
-      const lensResult = await client.query(
-        `SELECT id, name, available_stock, description, mount
-        FROM lens_models
-        WHERE id = $1
-        FOR UPDATE`,
-        [lensModelId]
+    // 가방 신청 시 행을 잠가 동시 신청으로 재고가 음수가 되는 상황을 막는다.
+    if (bagCount > 0) {
+      const bagResult = await client.query(
+        `SELECT id, available_stock
+         FROM bag_inventory
+         WHERE id = 1
+         FOR UPDATE`
       );
 
-      if (lensResult.rows.length === 0) {
-        await client.query('ROLLBACK');
-        return res.status(404).json({ success: false, message: '존재하지 않는 렌즈 모델입니다.' });
-      }
-
-      lens = lensResult.rows[0];
-
-      if (lens.available_stock <= 0) {
-        const cameraType = getCameraType(camera);
-        const lensType = getLensType(lens);
-
-        if (cameraType === 'film') {
-          await client.query('ROLLBACK');
-          return res.status(400).json({
-            success: false,
-            message: '필름카메라는 렌즈를 선택할 수 없습니다.',
-          });
-        }
-
-        if (cameraType === 'mirrorless' && lensType !== 'mirrorless') {
-          await client.query('ROLLBACK');
-          return res.status(400).json({
-            success: false,
-            message: '미러리스 카메라는 미러리스 렌즈만 선택할 수 있습니다.',
-          });
-        }
-        
+      if (bagResult.rows.length === 0 || bagResult.rows[0].available_stock < bagCount) {
         await client.query('ROLLBACK');
         return res.status(409).json({
           success: false,
-          message: `[${lens.name}] 재고가 없습니다.`,
+          message: '대여 가능한 가방이 없습니다.',
         });
       }
     }
 
+    // 가방 신청 여부도 신청 내역에 저장해야 엑셀의 Y/N 열과 재고 복구에 사용할 수 있다.
     const insertResult = await client.query(
   `INSERT INTO rental_applications
-     (student_id, student_name, contact, camera_model_id, lens_model_id, purpose, applied_at_ms, applied_at)
-   VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
+     (student_id, student_name, contact, camera_model_id, lens_model_id, bag_count,
+      purpose, applied_at_ms, applied_at)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW())
    RETURNING *`,
   [
     sid,
@@ -249,6 +232,7 @@ if (lensModelId) {
     contact.trim(),
     cameraModelId,
     lensModelId,
+    bagCount,
     purpose || '',
     appliedAtMs,
   ]
@@ -262,7 +246,7 @@ if (lensModelId) {
       [cameraModelId]
     );
 
-      if (lensModelId) {
+  if (lensModelId) {
     await client.query(
       `UPDATE lens_models
       SET available_stock = available_stock - 1
@@ -270,6 +254,16 @@ if (lensModelId) {
       [lensModelId]
     );
   }
+
+    // 신청 저장과 같은 트랜잭션에서 가방 재고를 차감한다.
+    if (bagCount > 0) {
+      await client.query(
+        `UPDATE bag_inventory
+         SET available_stock = available_stock - $1
+         WHERE id = 1`,
+        [bagCount]
+      );
+    }
 
     await client.query('COMMIT');
 
@@ -331,7 +325,165 @@ router.get('/check/:studentId', async (req, res) => {
   }
 });
 
+
+/**
+ * PATCH /api/rentals/:id/cancel
+ * 본인 신청 취소 - pending 상태만 가능
+ */
+router.patch('/:id/cancel', async (req, res) => {
+  const { id } = req.params;
+  const { student_id } = req.body;
+
+  const rentalId = parsePositiveInteger(id);
+  const sid = String(student_id || '').trim();
+
+  if (!rentalId) {
+    return res.status(400).json({ success: false, message: '올바른 신청 ID가 아닙니다.' });
+  }
+
+  if (!validateStudentId(sid)) {
+    return res.status(400).json({ success: false, message: '올바른 학번 형식이 아닙니다.' });
+  }
+
+  const client = await db.getClient();
+
+  try {
+    await client.query('BEGIN');
+
+    const appResult = await client.query(
+      `SELECT *
+       FROM rental_applications
+       WHERE id = $1 AND student_id = $2
+       FOR UPDATE`,
+      [rentalId, sid]
+    );
+
+    if (appResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({
+        success: false,
+        message: '신청 내역을 찾을 수 없습니다.',
+      });
+    }
+
+    const app = appResult.rows[0];
+
+    if (app.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        message: '심사 중인 신청만 취소할 수 있습니다.',
+      });
+    }
+
+    await client.query(
+      `UPDATE camera_models
+       SET available_stock = available_stock + 1
+       WHERE id = $1`,
+      [app.camera_model_id]
+    );
+
+    if (app.lens_model_id) {
+      await client.query(
+        `UPDATE lens_models
+         SET available_stock = available_stock + 1
+         WHERE id = $1`,
+        [app.lens_model_id]
+      );
+    }
+
+    // 신청자가 취소하면 신청 당시 차감했던 가방 수량을 복구한다.
+    if (app.bag_count > 0) {
+      await client.query(
+        `UPDATE bag_inventory
+         SET available_stock = available_stock + $1
+         WHERE id = 1`,
+        [app.bag_count]
+      );
+    }
+
+    const updateResult = await client.query(
+      `UPDATE rental_applications
+       SET status = 'cancelled',
+           admin_note = COALESCE(admin_note, '신청자가 직접 취소함')
+       WHERE id = $1
+       RETURNING *`,
+      [rentalId]
+    );
+
+    await client.query('COMMIT');
+
+    res.json({
+      success: true,
+      message: '신청이 취소되었습니다. 새 장비로 다시 신청할 수 있습니다.',
+      data: updateResult.rows[0],
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('신청 취소 오류:', err);
+    res.status(500).json({ success: false, message: '서버 오류가 발생했습니다.' });
+  } finally {
+    client.release();
+  }
+});
+
 // ── 관리자 전용 라우트 ─────────────────────────────────────────────────────────
+
+/**
+ * GET /api/rentals/export
+ * 현재 심사 중/대여 중인 신청을 견본 형식의 Excel 파일로 내보내기
+ */
+router.get('/export', requireAdmin, async (req, res) => {
+  try {
+    const [rentalsResult, camerasResult, lensesResult, bagResult] = await Promise.all([
+      db.query(`
+        SELECT
+          ra.student_name,
+          ra.bag_count,
+          ra.purpose,
+          ra.applied_at_ms,
+          cm.name AS camera_name,
+          lm.name AS lens_name
+        FROM rental_applications ra
+        JOIN camera_models cm ON cm.id = ra.camera_model_id
+        LEFT JOIN lens_models lm ON lm.id = ra.lens_model_id
+        WHERE ra.status IN ('pending', 'approved')
+        ORDER BY ra.applied_at_ms ASC
+      `),
+      db.query(`SELECT name, total_stock, available_stock FROM camera_models ORDER BY id`),
+      db.query(`SELECT name, total_stock, available_stock FROM lens_models ORDER BY id`),
+      db.query(`SELECT total_stock, available_stock FROM bag_inventory WHERE id = 1`),
+    ]);
+
+    const workbook = buildRentalWorkbook({
+      rentals: rentalsResult.rows,
+      cameras: camerasResult.rows,
+      lenses: lensesResult.rows,
+      bagInventory: bagResult.rows[0] || { total_stock: 12, available_stock: 12 },
+    });
+    const buffer = await workbook.xlsx.writeBuffer();
+    const date = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Seoul',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date());
+    const downloadName = `카메라_대여현황_${date}.xlsx`;
+
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="camera-rentals-${date}.xlsx"; filename*=UTF-8''${encodeURIComponent(downloadName)}`
+    );
+    res.send(Buffer.from(buffer));
+  } catch (err) {
+    console.error('엑셀 내보내기 오류:', err);
+    res.status(500).json({ success: false, message: '엑셀 파일 생성 중 오류가 발생했습니다.' });
+  }
+});
 
 /**
  * GET /api/rentals
@@ -440,15 +592,15 @@ router.patch('/:id/status', requireAdmin, async (req, res) => {
   try {
     await client.query('BEGIN');
 
-    const appResult = await client.query(
-    `SELECT ra.*, cm.name AS camera_name, lm.name AS lens_name
-    FROM rental_applications ra
-    JOIN camera_models cm ON cm.id = ra.camera_model_id
-    LEFT JOIN lens_models lm ON lm.id = ra.lens_model_id 
-    WHERE ra.id = $1
-    FOR UPDATE`,
-    [rentalId]
-  );
+  const appResult = await client.query(
+  `SELECT ra.*, cm.name AS camera_name, lm.name AS lens_name
+   FROM rental_applications ra
+   JOIN camera_models cm ON cm.id = ra.camera_model_id
+   LEFT JOIN lens_models lm ON lm.id = ra.lens_model_id
+   WHERE ra.id = $1
+   FOR UPDATE OF ra`,
+  [rentalId]
+);
 
     if (appResult.rows.length === 0) {
       await client.query('ROLLBACK');
@@ -490,6 +642,16 @@ router.patch('/:id/status', requireAdmin, async (req, res) => {
     );
   }
 
+      // 반납 완료 처리 시 가방도 카메라·렌즈와 함께 재고로 돌려놓는다.
+      if (app.bag_count > 0) {
+        await client.query(
+          `UPDATE bag_inventory
+           SET available_stock = available_stock + $1
+           WHERE id = 1`,
+          [app.bag_count]
+        );
+      }
+
     } else if (status === 'rejected') {
       await client.query(
         `UPDATE camera_models
@@ -504,6 +666,16 @@ router.patch('/:id/status', requireAdmin, async (req, res) => {
           SET available_stock = available_stock + 1
           WHERE id = $1`,
           [app.lens_model_id]
+        );
+      }
+
+      // 반려된 신청은 대여로 이어지지 않으므로 선점한 가방 재고를 복구한다.
+      if (app.bag_count > 0) {
+        await client.query(
+          `UPDATE bag_inventory
+           SET available_stock = available_stock + $1
+           WHERE id = 1`,
+          [app.bag_count]
         );
       }
 

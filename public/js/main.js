@@ -11,25 +11,49 @@ let selectedLensId = null;
 
 // ── 초기화 ─────────────────────────────────────────────────────────────────────
 
-document.addEventListener('DOMContentLoaded', () => {
-  loadCameras();
-  loadLenses();
+document.addEventListener('DOMContentLoaded', async () => {
+  const page = document.body.dataset.page;
 
-  if (window.location.hash === '#check') {
-    document.getElementById('check').scrollIntoView({ behavior: 'smooth' });
+  if (page === 'equipment' || page === 'apply') {
+    await Promise.all([loadCameras(), loadLenses()]);
   }
 
-  document.getElementById('checkNav').addEventListener('click', (e) => {
-    e.preventDefault();
-    document.getElementById('check').scrollIntoView({ behavior: 'smooth' });
-  });
+  if (page === 'apply') {
+    applySelectionsFromQuery();
+  }
+
+  const checkInput = document.getElementById('checkStudentId');
+  if (checkInput) {
+    checkInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') checkStatus();
+    });
+  }
 });
+
+function applySelectionsFromQuery() {
+  const params = new URLSearchParams(window.location.search);
+  const cameraId = Number(params.get('camera'));
+  const lensId = Number(params.get('lens'));
+
+  if (cameraId && cameras.some(camera => Number(camera.id) === cameraId)) {
+    selectCamera(cameraId, false);
+  }
+
+  if (lensId && lenses.some(lens => Number(lens.id) === lensId)) {
+    selectLens(lensId, false);
+  }
+}
 
 // ── 카메라 목록 로드 ─────────────────────────────────────────────────────────────
 
 async function loadCameras() {
   const grid = document.getElementById('cameraGrid');
-  grid.innerHTML = '<div class="loading-spinner"><span></span><span></span><span></span></div>';
+  const select = document.getElementById('cameraSelect');
+  if (!grid && !select) return;
+
+  if (grid) {
+    grid.innerHTML = '<div class="loading-spinner"><span></span><span></span><span></span></div>';
+  }
 
   try {
     const res = await fetch('/api/cameras');
@@ -38,16 +62,23 @@ async function loadCameras() {
     if (!json.success) throw new Error(json.message);
 
     cameras = json.data;
-    renderCameraGrid(cameras);
-    populateCameraSelect(cameras);
+    if (grid) renderCameraGrid(cameras);
+    if (select) populateCameraSelect(cameras);
   } catch (err) {
-    grid.innerHTML = `<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">오류: ${err.message}</div>`;
+    if (grid) {
+      grid.innerHTML = `<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">오류: ${err.message}</div>`;
+    }
   }
 }
 
 async function loadLenses() {
   const grid = document.getElementById('lensGrid');
-  grid.innerHTML = '<div class="loading-spinner"><span></span><span></span><span></span></div>';
+  const select = document.getElementById('lensSelect');
+  if (!grid && !select) return;
+
+  if (grid) {
+    grid.innerHTML = '<div class="loading-spinner"><span></span><span></span><span></span></div>';
+  }
 
   try {
     const res = await fetch('/api/lenses');
@@ -56,16 +87,19 @@ async function loadLenses() {
     if (!json.success) throw new Error(json.message);
 
     lenses = json.data;
-    renderLensGrid(lenses);
-    populateLensSelect(lenses);
+    if (grid) renderLensGrid(lenses);
+    if (select) populateLensSelect(lenses);
 
   } catch (err) {
-    grid.innerHTML = `<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">오류: ${err.message}</div>`;
+    if (grid) {
+      grid.innerHTML = `<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">오류: ${err.message}</div>`;
+    }
   }
 }
 
 function renderCameraGrid(cameras) {
   const grid = document.getElementById('cameraGrid');
+  if (!grid) return;
 
   if (cameras.length === 0) {
     grid.innerHTML = '<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">등록된 카메라가 없습니다.</div>';
@@ -121,6 +155,7 @@ function renderCameraGrid(cameras) {
 
 function renderLensGrid(lenses) {
   const grid = document.getElementById('lensGrid');
+  if (!grid) return;
 
   if (lenses.length === 0) {
     grid.innerHTML = '<div style="padding:3rem;color:var(--text-muted);font-family:var(--font-mono);font-size:.8rem">선택 가능한 렌즈가 없습니다.</div>';
@@ -192,10 +227,6 @@ function getLensType(lens) {
   return 'unknown';
 }
 
-function populateCameraSelect(cameras) {
-  const select = document.getElementById('cameraSelect');
-  select.innerHTML = '<option value="">-- 모델 선택 --</option>';
-
 function isCompatibleLens(camera, lens) {
   if (!camera || !lens) return true;
 
@@ -205,9 +236,14 @@ function isCompatibleLens(camera, lens) {
   if (cameraType === 'film') return false;
   if (cameraType === 'mirrorless') return lensType === 'mirrorless';
   if (cameraType === 'dslr') return lensType === 'dslr';
-
   return true;
 }
+
+function populateCameraSelect(cameras) {
+  const select = document.getElementById('cameraSelect');
+  if (!select) return;
+
+  select.innerHTML = '<option value="">-- 모델 선택 --</option>';
 
   cameras.forEach(cam => {
     if (parseInt(cam.available_stock, 10) > 0) {
@@ -218,32 +254,52 @@ function isCompatibleLens(camera, lens) {
     }
   });
 
-  select.onchange = (e) => {
-    if (e.target.value) {
-      selectCamera(parseInt(e.target.value, 10), false);
+  select.onchange = () => {
+    const value = select.value;
+
+    if (!value) {
+      selectedCameraId = null;
+    } else {
+      selectedCameraId = parseInt(value, 10);
     }
+
+    updateLensOptionsByCamera(true);
+    syncSelectedCameraCard();
   };
 }
 
-function selectCamera(id, scrollToForm = true) {
-  selectedCameraId = id;
-
+function syncSelectedCameraCard() {
   document.querySelectorAll('.camera-card').forEach(c => c.classList.remove('selected'));
 
-  const card = document.getElementById(`cam-${id}`);
+  if (!selectedCameraId) return;
+
+  const card = document.getElementById(`cam-${selectedCameraId}`);
   if (card) card.classList.add('selected');
+}
 
-  document.getElementById('cameraSelect').value = id;
+function selectCamera(id, scrollToForm = true) {
+  const select = document.getElementById('cameraSelect');
+  if (!select) {
+    window.location.href = `/apply?camera=${id}`;
+    return;
+  }
 
-  updateLensOptionsByCamera(true);
+  selectedCameraId = id;
+  select.value = String(id);
+  syncSelectedCameraCard();
+  updateLensOptionsByCamera();
 
-  if (scrollToForm) {
-    document.getElementById('apply').scrollIntoView({ behavior: 'smooth' });
+  const form = document.getElementById('apply');
+  if (scrollToForm && form) {
+    form.scrollIntoView({ behavior: 'smooth' });
   }
 }
 
 function populateLensSelect(lenses) {
   const select = document.getElementById('lensSelect');
+  if (!select) return;
+
+  select.disabled = false;
   select.innerHTML = '<option value="">-- 렌즈 선택 안 함 --</option>';
 
   lenses.forEach(lens => {
@@ -265,140 +321,26 @@ function populateLensSelect(lenses) {
   };
 }
 
-function updateLensOptionsByCamera(showMessage = false) {
-  const lensSelect = document.getElementById('lensSelect');
-  const selectedCamera = cameras.find(cam => Number(cam.id) === Number(selectedCameraId));
-
-  if (!selectedCamera) {
-    populateLensSelect(lenses);
-    renderLensGrid(lenses);
-    lensSelect.disabled = false;
-    return;
-  }
-
-  const cameraType = getCameraType(selectedCamera);
-
-  if (cameraType === 'film') {
-    selectedLensId = null;
-    lensSelect.value = '';
-    lensSelect.disabled = true;
-    lensSelect.innerHTML = '<option value="">필름카메라는 렌즈 선택 불가</option>';
-
-    document.getElementById('lensGrid').innerHTML =
-      '<div class="lens-disabled-message">필름카메라는 렌즈를 선택할 수 없습니다.</div>';
-
-    if (showMessage) {
-      showAlert(document.getElementById('applyAlert'), '필름카메라는 렌즈를 선택할 수 없습니다.', 'error');
-    }
-
-    return;
-  }
-
-  lensSelect.disabled = false;
-
-  const compatibleLenses = lenses.filter(lens => {
-    if (parseInt(lens.available_stock, 10) <= 0) return true;
-    return isCompatibleLens(selectedCamera, lens);
-  });
-
-  if (selectedLensId) {
-    const selectedLens = lenses.find(lens => Number(lens.id) === Number(selectedLensId));
-
-    if (selectedLens && !isCompatibleLens(selectedCamera, selectedLens)) {
-      selectedLensId = null;
-      lensSelect.value = '';
-
-      if (showMessage) {
-        const message = cameraType === 'dslr'
-          ? 'DSLR 카메라는 DSLR 렌즈만 선택할 수 있습니다. 미러리스 렌즈 선택이 해제되었습니다.'
-          : '미러리스 카메라는 미러리스 렌즈만 선택할 수 있습니다. DSLR 렌즈 선택이 해제되었습니다.';
-
-        showAlert(document.getElementById('applyAlert'), message, 'error');
-      }
-    }
-  }
-
-  populateLensSelect(compatibleLenses);
-  renderLensGrid(compatibleLenses);
-}
-
-function updateLensAvailabilityByCamera() {
+function updateLensOptionsByCamera() {
   const lensSelect = document.getElementById('lensSelect');
   const lensGrid = document.getElementById('lensGrid');
-  if (!selectedCamera) {
-  lensGrid.classList.remove('is-disabled');
+  if (!lensSelect) return;
+
   lensSelect.disabled = false;
+  if (lensGrid) lensGrid.classList.remove('is-disabled');
+
+  selectedLensId = null;
+  lensSelect.value = '';
   populateLensSelect(lenses);
-  renderLensGrid(lenses);
-  return;
-}
-
-if (cameraType === 'film') {
-  selectedLensId = null;
-  lensSelect.value = '';
-  lensSelect.disabled = true;
-  lensSelect.innerHTML = '<option value="">필름카메라는 렌즈 선택 불가</option>';
-
-  document.querySelectorAll('.lens-card').forEach(c => c.classList.remove('selected'));
-  lensGrid.classList.add('is-disabled');
-  lensGrid.innerHTML =
-    '<div class="lens-disabled-message">필름카메라는 렌즈를 선택할 수 없습니다.</div>';
-
-  return;
-}
-
-lensGrid.classList.remove('is-disabled');
-lensSelect.disabled = false;
-  const selectedCamera = cameras.find(cam => Number(cam.id) === Number(selectedCameraId));
-
-  if (!selectedCamera) {
-    lensSelect.disabled = false;
-    populateLensSelect(lenses);
-    renderLensGrid(lenses);
-    updateLensAvailabilityByCamera();
-    return;
-  }
-
-  const cameraType = getCameraType(selectedCamera);
-
-  if (cameraType === 'film') {
-    selectedLensId = null;
-    lensSelect.value = '';
-    lensSelect.disabled = true;
-    lensSelect.innerHTML = '<option value="">필름카메라는 렌즈 선택 불가</option>';
-
-    document.querySelectorAll('.lens-card').forEach(c => c.classList.remove('selected'));
-    lensGrid.classList.add('is-disabled');
-    lensGrid.innerHTML = '<div class="lens-disabled-message">필름카메라는 렌즈를 선택할 수 없습니다.</div>';
-    lensGrid.classList.remove('is-disabled');
-
-    return;
-  }
-
-  lensSelect.disabled = false;
-
-  const filteredLenses = lenses.filter(lens => {
-    const lensType = getLensType(lens);
-
-    if (cameraType === 'mirrorless') {
-      return lensType === 'mirrorless';
-    }
-
-    if (cameraType === 'dslr') {
-      return lensType === 'dslr';
-    }
-
-    return true;
-  });
-
-  selectedLensId = null;
-  lensSelect.value = '';
-
-  populateLensSelect(filteredLenses);
-  renderLensGrid(filteredLenses);
 }
 
 function selectLens(id, scrollToForm = true) {
+  const select = document.getElementById('lensSelect');
+  if (!select) {
+    window.location.href = `/apply?lens=${id}`;
+    return;
+  }
+
   const selectedCamera = cameras.find(cam => Number(cam.id) === Number(selectedCameraId));
   const lens = lenses.find(lens => Number(lens.id) === Number(id));
 
@@ -419,10 +361,11 @@ function selectLens(id, scrollToForm = true) {
   const card = document.getElementById(`lens-${id}`);
   if (card) card.classList.add('selected');
 
-  document.getElementById('lensSelect').value = id;
+  select.value = String(id);
 
-  if (scrollToForm) {
-    document.getElementById('apply').scrollIntoView({ behavior: 'smooth' });
+  const form = document.getElementById('apply');
+  if (scrollToForm && form) {
+    form.scrollIntoView({ behavior: 'smooth' });
   }
 }
 
@@ -440,8 +383,35 @@ async function submitApplication() {
     contact: document.getElementById('contact').value.trim(),
     camera_model_id: document.getElementById('cameraSelect').value,
     lens_model_id: document.getElementById('lensSelect').value || null,
+    bag_requested: document.getElementById('bagRequested').value === 'true',
     purpose: document.getElementById('purpose').value.trim(),
   };
+
+  const selectedCamera = cameras.find(cam => Number(cam.id) === Number(data.camera_model_id));
+  const selectedLens = lenses.find(lens => Number(lens.id) === Number(data.lens_model_id));
+
+  if (selectedCamera && selectedLens && getCameraType(selectedCamera) === 'film') {
+    showAlert(alertEl, '필름카메라는 렌즈 신청이 불가합니다.', 'error');
+    return;
+  }
+
+  if (selectedCamera &&
+  selectedLens &&
+  getCameraType(selectedCamera) === 'mirrorless' &&
+  getLensType(selectedLens) !== 'mirrorless') 
+  {
+  showAlert(alertEl, '미러리스 카메라에 맞는 렌즈가 아닙니다.', 'error');
+  return;
+  }
+
+  if (selectedCamera &&
+  selectedLens &&
+  getCameraType(selectedCamera) === 'dslr' &&
+  getLensType(selectedLens) !== 'dslr') 
+  {
+  showAlert(alertEl, 'DSLR 카메라에 맞는 렌즈가 아닙니다.', 'error');
+  return;
+  }
 
   if (!data.student_id || !data.student_name || !data.contact || !data.camera_model_id) {
     showAlert(alertEl, '필수 항목(*)을 모두 입력해주세요.', 'error');
@@ -496,6 +466,7 @@ function resetForm() {
   selectedCameraId = null;
   document.getElementById('lensSelect').value = '';
   selectedLensId = null;
+  document.getElementById('bagRequested').value = 'false';
   document.getElementById('lensSelect').disabled = false;
   populateLensSelect(lenses);
   renderLensGrid(lenses);
@@ -549,11 +520,41 @@ async function checkStatus() {
             <span>신청: ${appliedDate.toLocaleString('ko-KR')}</span>
             ${app.admin_note ? `<span style="color:var(--warning)">메모: ${escHtml(app.admin_note)}</span>` : ''}
           </div>
+          ${app.status === 'pending'
+  ? `<button class="cancel-btn" onclick="cancelRental(${app.id}, '${studentId}')">신청 취소</button>`
+  : ''}
         </div>
       `;
     }).join('');
   } catch (err) {
     resultEl.innerHTML = `<div class="alert error">오류가 발생했습니다.</div>`;
+  }
+}
+
+async function cancelRental(id, studentId) {
+  if (!confirm('신청을 취소하시겠습니까? 취소 후 새 장비로 다시 신청할 수 있습니다.')) {
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/rentals/${id}/cancel`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ student_id: studentId }),
+    });
+
+    const json = await res.json();
+
+    if (json.success) {
+      alert(json.message);
+      checkStatus();
+      loadCameras();
+      loadLenses();
+    } else {
+      alert(json.message);
+    }
+  } catch {
+    alert('신청 취소 중 오류가 발생했습니다.');
   }
 }
 
@@ -572,6 +573,7 @@ function statusLabel(status) {
     approved: '대여 중',
     rejected: '반려',
     returned: '반납 완료',
+    cancelled: '취소됨',
   };
 
   return map[status] || status;

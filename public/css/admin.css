@@ -411,7 +411,13 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
 .cam-stock-info strong { color: var(--text); font-size: 1.2rem; }
 
 /* ── 버튼들 ── */
-.refresh-btn, .add-btn {
+.page-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.refresh-btn, .add-btn, .export-btn {
   padding: 8px 20px;
   background: none;
   border: 1px solid var(--border);
@@ -421,8 +427,27 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
 }
 
 .refresh-btn:hover { border-color: var(--accent); color: var(--accent); }
+.export-btn { border-color: var(--success); color: var(--success); }
+.export-btn:hover { background: var(--success); color: #000; }
+.export-btn:disabled { opacity: 0.45; cursor: wait; }
 .add-btn { border-color: var(--success); color: var(--success); }
 .add-btn:hover { background: var(--success); color: #000; }
+
+@media (max-width: 720px) {
+  .page-header {
+    align-items: flex-start;
+    gap: 1rem;
+  }
+
+  .page-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .refresh-btn, .export-btn {
+    padding: 8px 12px;
+  }
+}
 
 /* ── 모달 ── */
 .modal-overlay {
