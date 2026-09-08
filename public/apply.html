@@ -16,10 +16,10 @@
         <span class="logo-text">HY-<em>FOCUS</em></span>
       </a>
       <nav class="header-nav">
-        <a href="/equipment" class="nav-link">장비</a>
-        <a href="/apply" class="nav-link active">신청</a>
-        <a href="/status" class="nav-link">조회·취소</a>
-        <a href="/admin" class="nav-link admin-link">관리자</a>
+        <a href="/equipment" class="nav-link">장비 <span class="en-nav">Equipment</span></a>
+        <a href="/apply" class="nav-link active">신청 <span class="en-nav">Apply</span></a>
+        <a href="/status" class="nav-link">조회·취소 <span class="en-nav">Status</span></a>
+        <a href="/admin" class="nav-link admin-link">관리자 <span class="en-nav">Admin</span></a>
       </nav>
     </div>
   </header>
@@ -27,8 +27,8 @@
   <main class="subpage-main">
     <section class="page-heading">
       <p class="hero-eyebrow">02 / APPLICATION</p>
-      <h1 class="section-title">대여 <em>신청</em></h1>
-      <p class="section-sub">신청 정보를 정확하게 입력해주세요</p>
+      <h1 class="section-title">대여 <em>신청</em> <span class="en-heading">Rental Application</span></h1>
+      <p class="section-sub">신청 정보를 정확하게 입력해주세요 <span class="en-caption">Please enter the application details accurately.</span></p>
     </section>
 
     <section class="section form-section" id="apply">
@@ -36,43 +36,44 @@
         <div id="applyAlert" class="alert" style="display:none"></div>
         <div class="form-body">
           <div class="form-group">
-            <label for="studentId">학번 <span class="required">*</span></label>
+            <label for="studentId">학번 <span class="en-label">Student ID</span> <span class="required">*</span></label>
             <input type="text" id="studentId" placeholder="예: 20231234" maxlength="12" />
-            <span class="field-hint">8~12자리 숫자</span>
+            <span class="field-hint">8~12자리 숫자 <span class="en-caption">8-12 digits</span></span>
           </div>
           <div class="form-group">
-            <label for="studentName">이름 <span class="required">*</span></label>
+            <label for="studentName">이름 <span class="en-label">Name</span> <span class="required">*</span></label>
             <input type="text" id="studentName" placeholder="홍길동" />
           </div>
           <div class="form-group">
-            <label for="contact">연락처 <span class="required">*</span></label>
+            <label for="contact">연락처 <span class="en-label">Contact</span> <span class="required">*</span></label>
             <input type="text" id="contact" placeholder="010-0000-0000" />
           </div>
           <div class="form-group">
-            <label for="cameraSelect">카메라 모델 <span class="required">*</span></label>
+            <label for="cameraSelect">카메라 모델 <span class="en-label">Camera Model</span> <span class="required">*</span></label>
             <select id="cameraSelect"><option value="">-- 모델 선택 --</option></select>
           </div>
           <div class="form-group">
-            <label for="lensSelect">렌즈 모델</label>
-            <select id="lensSelect"><option value="">-- 렌즈 선택 안 함 --</option></select>
+            <label for="lensSelect">렌즈 모델 <span class="en-label">Lens Model</span> <span class="required">*</span></label>
+            <select id="lensSelect" disabled><option value="">-- 카메라를 먼저 선택하세요 --</option></select>
+            <span class="field-hint">본체 단독 모델은 필수 · 세트 카메라는 기본 렌즈 포함</span>
           </div>
           <div class="form-group">
-            <label for="bagRequested">가방 대여</label>
+            <label for="bagRequested">가방 대여 <span class="en-label">Camera Bag</span></label>
             <select id="bagRequested">
               <option value="false">아니오</option>
               <option value="true">예</option>
             </select>
           </div>
           <div class="form-group full-width">
-            <label for="purpose">사용 목적</label>
-            <textarea id="purpose" rows="3" placeholder="촬영 목적을 간단히 적어주세요 (선택)"></textarea>
+            <label for="purpose">대여 시간 <span class="en-label">Rental Time</span> <span class="required">*</span></label>
+            <input type="text" id="purpose" name="purpose" placeholder="예: 8월 27일 14:00" required />
           </div>
           <button class="submit-btn" id="submitBtn" type="button" onclick="submitApplication()">
-            <span>신청 완료</span><span class="btn-icon">→</span>
+            <span id="submitBtnLabel">신청 완료 <small class="en-button">Submit Application</small></span><span class="btn-icon">→</span>
           </button>
         </div>
       </div>
-      <a class="secondary-link" href="/status">이미 신청했다면 조회 및 취소 →</a>
+      <a class="secondary-link" href="/status">이미 신청했다면 조회 및 취소 <span class="en-caption">Check or cancel an existing request</span> →</a>
     </section>
   </main>
 

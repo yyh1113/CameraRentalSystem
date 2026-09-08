@@ -283,6 +283,71 @@ body {
   margin-top: 0.5rem;
 }
 
+/* 한국어 UI 옆에 붙는 영문 보조 표기 */
+.en-nav,
+.en-caption,
+.en-heading,
+.en-label,
+.en-button {
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--text-muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.en-nav {
+  margin-left: 0.25rem;
+  font-size: 0.58rem;
+}
+
+.en-caption {
+  margin-left: 0.35rem;
+  font-size: 0.65rem;
+}
+
+.en-heading {
+  display: inline-block;
+  margin-left: 0.65rem;
+  font-size: 0.75rem;
+  vertical-align: middle;
+}
+
+.en-label {
+  margin-left: 0.3rem;
+  font-size: 0.58rem;
+}
+
+.en-button {
+  margin-left: 0.35rem;
+  font-size: 0.6em;
+}
+
+.en-meta,
+.en-status {
+  margin-left: 0.2rem;
+  color: currentColor;
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+  font-weight: 400;
+  letter-spacing: 0;
+  opacity: 0.72;
+}
+
+.nav-link:hover .en-nav,
+.nav-link.active .en-nav,
+.submit-btn:hover .en-button,
+.check-input-row button:hover .en-button {
+  color: currentColor;
+}
+
+.service-panel:hover .en-heading,
+.service-panel:focus-visible .en-heading,
+.service-panel:hover .en-caption,
+.service-panel:focus-visible .en-caption {
+  color: #333333;
+}
+
 /* ── 카메라 그리드 ── */
 .camera-grid {
   display: grid;
@@ -356,6 +421,22 @@ body {
   line-height: 1.5;
 }
 
+.camera-included-lens {
+  margin-bottom: 1rem;
+  padding: 8px 10px;
+  border-left: 2px solid var(--accent);
+  background: var(--surface2);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  line-height: 1.5;
+}
+
+.camera-included-lens small {
+  color: var(--text-muted);
+  font-size: 0.6rem;
+}
+
 .camera-stock {
   display: flex;
   align-items: center;
@@ -371,6 +452,12 @@ body {
   font-size: 0.7rem;
   font-weight: 700;
   letter-spacing: 1px;
+}
+
+.stock-badge small {
+  margin-left: 0.3rem;
+  font-size: 0.8em;
+  letter-spacing: 0;
 }
 
 .stock-badge.available {
@@ -930,7 +1017,28 @@ select:disabled {
   color: var(--text);
 }
 
-.equipment-group-header span {
+.equipment-group-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.equipment-group-note {
+  color: var(--text-muted);
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.equipment-group-note small {
+  margin-left: 0.35rem;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+}
+
+.equipment-model-count {
   font-family: var(--font-mono);
   font-size: 0.7rem;
   color: var(--text-muted);
@@ -952,6 +1060,12 @@ select:disabled {
   }
 
   .equipment-group-header {
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+
+  .equipment-group-heading {
+    align-items: flex-start;
     flex-direction: column;
     gap: 0.25rem;
   }
@@ -1128,6 +1242,17 @@ select:disabled {
   margin: 0 auto;
 }
 
+.check-label {
+  display: inline-block;
+  margin-bottom: 0.5rem;
+}
+
+@media (max-width: 1100px) {
+  .en-nav {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .service-grid {
     grid-template-columns: 1fr;
@@ -1164,6 +1289,15 @@ select:disabled {
 
   .nav-link {
     font-size: 0.65rem;
+  }
+
+  .en-nav {
+    display: none;
+  }
+
+  .en-heading {
+    display: block;
+    margin: 0.5rem 0 0;
   }
 
   .home-main {

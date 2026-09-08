@@ -5,6 +5,7 @@
 
 let currentPage = 1;
 let pendingStatusChange = null; // { id, newStatus }
+let managedCameras = [];
 
 // ── 초기화 ─────────────────────────────────────────────────────────────────────
 
@@ -204,7 +205,11 @@ function renderRentalsTable(rentals) {
       <td>
         <div style="font-weight:500">${escHtml(r.camera_name)}</div>
         <div style="font-size:.75rem;color:var(--text-muted)">
-        렌즈: ${r.lens_name ? escHtml(r.lens_name) : '선택 안 함'}
+        렌즈: ${r.lens_name
+          ? escHtml(r.lens_name)
+          : r.included_lens_name
+            ? `기본 포함: ${escHtml(r.included_lens_name)}`
+            : '선택 안 함'}
         </div>
         <div style="font-size:.75rem;color:var(--text-muted)">
         재고 ${r.camera_available_stock ?? r.available_stock}/${r.camera_total_stock ?? r.total_stock}
@@ -364,16 +369,21 @@ async function loadCameraManage() {
     const json = await res.json();
     if (!json.success) throw new Error(json.message);
 
-    grid.innerHTML = json.data.map(cam => `
+    managedCameras = json.data;
+
+    grid.innerHTML = managedCameras.map(cam => `
       <div class="camera-manage-card">
         <div class="cam-info">
           <div class="cam-name">${escHtml(cam.name)}</div>
           <div class="cam-desc">${escHtml(cam.description || '—')}</div>
+          ${cam.included_lens_name
+            ? `<div class="cam-desc">기본 포함 렌즈: ${escHtml(cam.included_lens_name)}</div>`
+            : ''}
         </div>
         <div class="cam-stock-info">
           가용 <strong>${cam.available_stock}</strong> / 총 ${cam.total_stock}
           <div style="color:var(--text-muted);font-size:.65rem;margin-top:2px">
-            대여 중: ${parseInt(cam.total_stock) - parseInt(cam.available_stock)}대
+            가용 제외: ${parseInt(cam.total_stock) - parseInt(cam.available_stock)}대
           </div>
         </div>
       </div>
@@ -421,6 +431,89 @@ async function addCamera() {
   }
 }
 
+function openStockAdjustModal() {
+  const modal = document.getElementById('stockAdjustModal');
+  const select = document.getElementById('stockCameraSelect');
+  const alertEl = document.getElementById('stockAdjustAlert');
+
+  if (managedCameras.length === 0) {
+    alert('조정할 카메라가 없습니다.');
+    return;
+  }
+
+  select.innerHTML = managedCameras.map(camera => `
+    <option value="${camera.id}">${escHtml(camera.name)} (${camera.available_stock}/${camera.total_stock})</option>
+  `).join('');
+
+  document.getElementById('stockAdjustAction').value = 'checkout';
+  document.getElementById('stockAdjustQuantity').value = '1';
+  alertEl.style.display = 'none';
+  updateStockAdjustInfo();
+  modal.style.display = 'flex';
+}
+
+function closeStockAdjustModal() {
+  document.getElementById('stockAdjustModal').style.display = 'none';
+}
+
+function updateStockAdjustInfo() {
+  const cameraId = Number(document.getElementById('stockCameraSelect').value);
+  const action = document.getElementById('stockAdjustAction').value;
+  const quantity = Number(document.getElementById('stockAdjustQuantity').value) || 0;
+  const camera = managedCameras.find(item => Number(item.id) === cameraId);
+  const info = document.getElementById('stockAdjustInfo');
+
+  if (!camera) {
+    info.textContent = '카메라를 선택해주세요.';
+    return;
+  }
+
+  const current = Number(camera.available_stock);
+  const next = action === 'checkout' ? current - quantity : current + quantity;
+  info.innerHTML = `현재 가용 <strong>${current}</strong> / 총 ${camera.total_stock}<br>처리 후 예상 가용 <strong>${next}</strong>`;
+  info.classList.toggle('stock-warning', next < 0 || next > Number(camera.total_stock));
+}
+
+async function adjustCameraStock() {
+  const cameraId = Number(document.getElementById('stockCameraSelect').value);
+  const action = document.getElementById('stockAdjustAction').value;
+  const quantity = Number(document.getElementById('stockAdjustQuantity').value);
+  const alertEl = document.getElementById('stockAdjustAlert');
+  const btn = document.getElementById('stockAdjustConfirmBtn');
+
+  if (!Number.isInteger(cameraId) || !Number.isInteger(quantity) || quantity <= 0) {
+    showAlert(alertEl, '카메라와 1개 이상의 수량을 입력해주세요.', 'error');
+    return;
+  }
+
+  btn.disabled = true;
+  btn.textContent = '처리 중...';
+
+  try {
+    const res = await fetch(`/api/cameras/${cameraId}/availability`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, quantity }),
+    });
+    const json = await res.json();
+
+    if (!json.success) {
+      showAlert(alertEl, json.message, 'error');
+      return;
+    }
+
+    closeStockAdjustModal();
+    await loadCameraManage();
+    await loadDashboard();
+    alert(json.message);
+  } catch {
+    showAlert(alertEl, '서버 연결 오류가 발생했습니다.', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '적용';
+  }
+}
+
 // ── 유틸 ────────────────────────────────────────────────────────────────────────
 
 function showAlert(el, message, type) {
@@ -447,5 +540,6 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     closeModal();
     closeCameraModal();
+    closeStockAdjustModal();
   }
 });

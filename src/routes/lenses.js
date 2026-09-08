@@ -7,6 +7,7 @@ router.get('/', async (_req, res) => {
     const result = await db.query(`
       SELECT id, name, description, mount, total_stock, available_stock
       FROM lens_models
+      WHERE is_separately_rentable = TRUE
       ORDER BY name
     `);
 

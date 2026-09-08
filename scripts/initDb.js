@@ -28,6 +28,7 @@ async function initDb() {
         id SERIAL PRIMARY KEY,
         name VARCHAR(100) NOT NULL UNIQUE,
         description TEXT,
+        included_lens_name VARCHAR(120),
         total_stock INTEGER NOT NULL DEFAULT 1,
         available_stock INTEGER NOT NULL DEFAULT 1,
         image_url VARCHAR(255),
@@ -44,6 +45,7 @@ async function initDb() {
     name VARCHAR(120) NOT NULL UNIQUE,
     description TEXT,
     mount VARCHAR(50),
+    is_separately_rentable BOOLEAN NOT NULL DEFAULT TRUE,
     total_stock INTEGER NOT NULL DEFAULT 1,
     available_stock INTEGER NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -52,6 +54,17 @@ async function initDb() {
     CONSTRAINT lens_available_lte_total CHECK (available_stock <= total_stock)
   );
 `);
+
+    // 기존 DB에도 세트 렌즈 및 별도 대여 여부 필드를 안전하게 추가한다.
+    await client.query(`
+      ALTER TABLE camera_models
+      ADD COLUMN IF NOT EXISTS included_lens_name VARCHAR(120);
+    `);
+
+    await client.query(`
+      ALTER TABLE lens_models
+      ADD COLUMN IF NOT EXISTS is_separately_rentable BOOLEAN NOT NULL DEFAULT TRUE;
+    `);
 
 await client.query(`
   CREATE TABLE IF NOT EXISTS bag_inventory (
@@ -172,46 +185,48 @@ await client.query(`
 `);
 
     await client.query(`
-  INSERT INTO camera_models (name, description, total_stock, available_stock)
+  INSERT INTO camera_models
+    (name, description, included_lens_name, total_stock, available_stock)
   VALUES
-    ('Canon 450D', 'DSLR / Canon', 3, 3),
-    ('Canon 550D', 'DSLR / Canon', 3, 3),
-    ('Canon 600D', 'DSLR / Canon', 2, 2),
-    ('Canon 700D', 'DSLR / Canon', 1, 1),
-    ('Canon 750D', 'DSLR / Canon', 2, 2),
-    ('Canon 800D', 'DSLR / Canon', 1, 1),
-    ('Canon 60D', 'DSLR / Canon', 1, 1),
+    ('Canon 450D', 'DSLR / Canon', NULL, 3, 3),
+    ('Canon 550D', 'DSLR / Canon', NULL, 3, 3),
+    ('Canon 600D', 'DSLR / Canon', NULL, 2, 2),
+    ('Canon 700D', 'DSLR / Canon', NULL, 1, 1),
+    ('Canon 750D', 'DSLR / Canon', NULL, 2, 2),
+    ('Canon 800D', 'DSLR / Canon', NULL, 1, 1),
+    ('Canon 60D', 'DSLR / Canon', NULL, 1, 1),
 
-    ('Nikon D5300 + 50mm f1.8G', 'DSLR / Nikon', 1, 1),
+    ('Nikon D5300 + 50mm f1.8G', 'DSLR / Nikon', 'Nikon 50mm f1.8G', 1, 1),
 
-    ('Sony A7M2 + 50mm f1.8', 'Mirrorless / Sony', 1, 1),
-    ('Sony A7M2 + 28-70mm', 'Mirrorless / Sony', 1, 1),
-    ('Sony A5100', 'Mirrorless / Sony', 2, 2),
-    ('Sony A5000', 'Mirrorless / Sony', 2, 2),
-    ('Sony A6000', 'Mirrorless / Sony', 1, 1),
+    ('Sony A7M2 + 50mm f1.8', 'Mirrorless / Sony', 'Sony 50mm f1.8', 1, 1),
+    ('Sony A7M2 + 28-70mm', 'Mirrorless / Sony', 'Sony 28-70mm', 1, 1),
+    ('Sony A5100', 'Mirrorless / Sony', NULL, 2, 2),
+    ('Sony A5000', 'Mirrorless / Sony', NULL, 2, 2),
+    ('Sony A6000', 'Mirrorless / Sony', NULL, 1, 1),
 
-    ('Pentax MX', 'Film', 2, 2),
-    ('Nikon AD3', 'Film', 1, 1),
-    ('Minolta X-700', 'Film', 1, 1)
+    ('Pentax MX', 'Film', NULL, 2, 2),
+    ('Nikon AD3', 'Film', NULL, 1, 1),
+    ('Minolta X-700', 'Film', NULL, 1, 1)
   ON CONFLICT (name) DO NOTHING;
 `);
 
 await client.query(`
-  INSERT INTO lens_models (name, description, mount, total_stock, available_stock)
+  INSERT INTO lens_models
+    (name, description, mount, is_separately_rentable, total_stock, available_stock)
   VALUES
-    ('Canon 18-55mm f3.5-5.6 STM', 'Canon lens', 'Canon EF/EF-S', 9, 9),
-    ('Canon 10-18mm f4.5-5.6 STM', 'Canon lens', 'Canon EF-S', 1, 1),
-    ('Canon 55-250mm f4-5.6 STM', 'Canon lens', 'Canon EF-S', 1, 1),
-    ('Canon 24mm f2.8 STM', 'Canon lens', 'Canon EF-S', 1, 1),
-    ('Canon 50mm f1.8', 'Canon lens', 'Canon EF', 2, 2),
+    ('Canon 18-55mm f3.5-5.6 STM', 'Canon lens', 'Canon EF/EF-S', TRUE, 9, 9),
+    ('Canon 10-18mm f4.5-5.6 STM', 'Canon lens', 'Canon EF-S', TRUE, 1, 1),
+    ('Canon 55-250mm f4-5.6 STM', 'Canon lens', 'Canon EF-S', TRUE, 1, 1),
+    ('Canon 24mm f2.8 STM', 'Canon lens', 'Canon EF-S', TRUE, 1, 1),
+    ('Canon 50mm f1.8', 'Canon lens', 'Canon EF', TRUE, 2, 2),
 
-    ('Sigma 17-70mm f2.8-4', 'Canon lens', 'Canon EF/EF-S', 1, 1),
-    ('Sigma 30mm f1.4', 'Canon lens', 'Canon EF/EF-S', 1, 1),
+    ('Sigma 17-70mm f2.8-4', 'Canon lens', 'Canon EF/EF-S', TRUE, 1, 1),
+    ('Sigma 30mm f1.4', 'Canon lens', 'Canon EF/EF-S', TRUE, 1, 1),
 
-    ('Tamron 17-50mm f2.8', 'Canon lens', 'Canon EF/EF-S', 3, 3),
+    ('Tamron 17-50mm f2.8', 'Canon lens', 'Canon EF/EF-S', TRUE, 3, 3),
 
-    ('Sony 16-50mm f3.5-5.6', 'Sony lens / A5000, A5100, A6000 only', 'Sony E', 3, 3),
-    ('Viltrox 35mm f1.7', 'Sony lens / A5000, A5100, A6000 only', 'Sony E', 1, 1)
+    ('Sony 16-50mm f3.5-5.6', 'Sony lens / A5000, A5100, A6000 only', 'Sony E', TRUE, 3, 3),
+    ('Viltrox 35mm f1.7', 'Sony lens / A5000, A5100, A6000 only', 'Sony E', TRUE, 1, 1)
   ON CONFLICT (name) DO NOTHING;
 `);
 
@@ -238,9 +253,9 @@ await client.query(`
     await client.query('COMMIT');
 
     console.log('DB 초기화 완료!');
-    console.log('생성/확인된 테이블: camera_models, rental_applications');
+    console.log('생성/확인된 테이블: camera_models, lens_models, bag_inventory, rental_applications');
     console.log('날짜 컬럼 제거 완료: rental_start, rental_end');
-    console.log('샘플 카메라 6종 확인 완료');
+    console.log('카메라·렌즈 재고 및 세트 렌즈 정보 확인 완료');
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('DB 초기화 실패:', err.message);

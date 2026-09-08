@@ -417,7 +417,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
   gap: 8px;
 }
 
-.refresh-btn, .add-btn, .export-btn {
+.refresh-btn, .add-btn, .export-btn, .stock-adjust-btn {
   padding: 8px 20px;
   background: none;
   border: 1px solid var(--border);
@@ -432,6 +432,8 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
 .export-btn:disabled { opacity: 0.45; cursor: wait; }
 .add-btn { border-color: var(--success); color: var(--success); }
 .add-btn:hover { background: var(--success); color: #000; }
+.stock-adjust-btn { border-color: var(--warning); color: var(--warning); }
+.stock-adjust-btn:hover { background: var(--warning); color: #000; }
 
 @media (max-width: 720px) {
   .page-header {
@@ -444,7 +446,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
     justify-content: flex-end;
   }
 
-  .refresh-btn, .export-btn {
+  .refresh-btn, .export-btn, .add-btn, .stock-adjust-btn {
     padding: 8px 12px;
   }
 }
@@ -490,7 +492,7 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
   letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted);
 }
 
-.form-group input, .form-group textarea {
+.form-group input, .form-group textarea, .form-group select {
   background: var(--bg); border: 1px solid var(--border);
   color: var(--text); padding: 10px 14px;
   font-family: var(--font-body); font-size: 0.85rem;
@@ -498,8 +500,20 @@ body { background: var(--bg); color: var(--text); font-family: var(--font-body);
   transition: border-color var(--transition);
 }
 
-.form-group input:focus, .form-group textarea:focus { border-color: var(--accent); }
+.form-group input:focus, .form-group textarea:focus, .form-group select:focus { border-color: var(--accent); }
+.form-group select option { background: var(--bg); }
 textarea { resize: vertical; }
+
+.modal-help {
+  margin: -0.75rem 0 1.5rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.modal-info strong { color: var(--text); }
+.modal-info.stock-warning { border-color: var(--error); color: var(--error); }
+.modal-confirm:disabled { opacity: 0.45; cursor: wait; }
 
 .modal-actions { display: flex; gap: 1rem; justify-content: flex-end; }
 

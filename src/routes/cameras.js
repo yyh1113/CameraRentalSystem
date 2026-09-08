@@ -66,6 +66,91 @@ router.post('/', requireAdmin, async (req, res) => {
   }
 });
 
+// PATCH /api/cameras/:id/availability - 출사 외 대여/반납 가용 재고 조정
+router.patch('/:id/availability', requireAdmin, async (req, res) => {
+  const cameraId = Number(req.params.id);
+  const quantity = Number(req.body.quantity);
+  const { action } = req.body;
+
+  if (!Number.isInteger(cameraId) || cameraId <= 0) {
+    return res.status(400).json({ success: false, message: '올바른 카메라 ID가 아닙니다.' });
+  }
+
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    return res.status(400).json({ success: false, message: '수량은 1 이상의 정수로 입력해주세요.' });
+  }
+
+  if (!['checkout', 'return'].includes(action)) {
+    return res.status(400).json({ success: false, message: '올바른 재고 처리 방식이 아닙니다.' });
+  }
+
+  const client = await db.getClient();
+
+  try {
+    await client.query('BEGIN');
+
+    // 같은 장비의 신청/외부 대여가 겹쳐도 가용 재고가 음수가 되지 않도록 행을 잠근다.
+    const cameraResult = await client.query(
+      `SELECT id, name, total_stock, available_stock
+       FROM camera_models
+       WHERE id = $1
+       FOR UPDATE`,
+      [cameraId]
+    );
+
+    if (cameraResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: '카메라를 찾을 수 없습니다.' });
+    }
+
+    const camera = cameraResult.rows[0];
+    const availableStock = Number(camera.available_stock);
+    const totalStock = Number(camera.total_stock);
+    const nextAvailableStock = action === 'checkout'
+      ? availableStock - quantity
+      : availableStock + quantity;
+
+    if (nextAvailableStock < 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        success: false,
+        message: `[${camera.name}] 대여 가능 재고는 ${availableStock}대입니다.`,
+      });
+    }
+
+    if (nextAvailableStock > totalStock) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        success: false,
+        message: `[${camera.name}] 총 재고 ${totalStock}대를 초과해 복구할 수 없습니다.`,
+      });
+    }
+
+    const updateResult = await client.query(
+      `UPDATE camera_models
+       SET available_stock = $1
+       WHERE id = $2
+       RETURNING *`,
+      [nextAvailableStock, cameraId]
+    );
+
+    await client.query('COMMIT');
+
+    const actionLabel = action === 'checkout' ? '외부 대여' : '외부 반납';
+    res.json({
+      success: true,
+      message: `${actionLabel} 처리가 완료되었습니다. 현재 가용 재고: ${nextAvailableStock}대`,
+      data: updateResult.rows[0],
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('카메라 가용 재고 조정 오류:', err);
+    res.status(500).json({ success: false, message: '서버 오류가 발생했습니다.' });
+  } finally {
+    client.release();
+  }
+});
+
 // PATCH /api/cameras/:id - 카메라 정보 수정 (관리자 전용)
 router.patch('/:id', requireAdmin, async (req, res) => {
   const { id } = req.params;

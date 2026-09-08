@@ -67,6 +67,12 @@ router.post('/', async (req, res) => {
     return res.status(400).json({ success: false, message: '필수 항목을 모두 입력해주세요.' });
   }
 
+  // 기존 DB와 엑셀 연동을 유지하기 위해 대여 시간은 purpose 필드에 저장한다.
+  const rentalTime = typeof purpose === 'string' ? purpose.trim() : '';
+  if (!rentalTime) {
+    return res.status(400).json({ success: false, message: '대여 시간을 입력해주세요.' });
+  }
+
   const sid = String(student_id).trim();
   const cameraModelId = parsePositiveInteger(camera_model_id);
   const lensModelId =
@@ -120,7 +126,7 @@ router.post('/', async (req, res) => {
     }
 
     const cameraResult = await client.query(
-      `SELECT id, name, available_stock, description
+      `SELECT id, name, available_stock, description, included_lens_name
        FROM camera_models
        WHERE id = $1
        FOR UPDATE`,
@@ -145,6 +151,27 @@ router.post('/', async (req, res) => {
 
     const cameraType = getCameraType(camera);
 
+    const hasIncludedLens = Boolean(camera.included_lens_name);
+
+    // 기본 렌즈가 없는 교환식 렌즈 카메라만 별도 렌즈 선택을 필수로 한다.
+    if ((cameraType === 'dslr' || cameraType === 'mirrorless') && !hasIncludedLens && !lensModelId) {
+      await client.query('ROLLBACK');
+      const cameraTypeLabel = cameraType === 'dslr' ? 'DSLR' : '미러리스';
+
+      return res.status(400).json({
+        success: false,
+        message: `${cameraTypeLabel} 카메라는 렌즈를 반드시 선택해야 합니다.`,
+      });
+    }
+
+    if (hasIncludedLens && lensModelId) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        message: `[${camera.name}]에는 ${camera.included_lens_name} 렌즈가 포함되어 있어 별도 렌즈를 선택할 수 없습니다.`,
+      });
+    }
+
 let lens = null;
 
 if (lensModelId) {
@@ -152,6 +179,7 @@ if (lensModelId) {
     `SELECT id, name, available_stock, description, mount
      FROM lens_models
      WHERE id = $1
+       AND is_separately_rentable = TRUE
      FOR UPDATE`,
     [lensModelId]
   );
@@ -233,7 +261,7 @@ if (lensModelId) {
     cameraModelId,
     lensModelId,
     bagCount,
-    purpose || '',
+    rentalTime,
     appliedAtMs,
   ]
 );
@@ -309,6 +337,7 @@ router.get('/check/:studentId', async (req, res) => {
   `SELECT ra.id, ra.status,
           ra.applied_at, ra.applied_at_ms, ra.admin_note,
           cm.name AS camera_name,
+          cm.included_lens_name,
           lm.name AS lens_name
    FROM rental_applications ra
    JOIN camera_models cm ON cm.id = ra.camera_model_id
@@ -443,6 +472,7 @@ router.get('/export', requireAdmin, async (req, res) => {
           ra.purpose,
           ra.applied_at_ms,
           cm.name AS camera_name,
+          cm.included_lens_name,
           lm.name AS lens_name
         FROM rental_applications ra
         JOIN camera_models cm ON cm.id = ra.camera_model_id
@@ -451,7 +481,12 @@ router.get('/export', requireAdmin, async (req, res) => {
         ORDER BY ra.applied_at_ms ASC
       `),
       db.query(`SELECT name, total_stock, available_stock FROM camera_models ORDER BY id`),
-      db.query(`SELECT name, total_stock, available_stock FROM lens_models ORDER BY id`),
+      db.query(`
+        SELECT name, total_stock, available_stock
+        FROM lens_models
+        WHERE is_separately_rentable = TRUE
+        ORDER BY id
+      `),
       db.query(`SELECT total_stock, available_stock FROM bag_inventory WHERE id = 1`),
     ]);
 
@@ -534,6 +569,7 @@ router.get('/', requireAdmin, async (req, res) => {
   `SELECT
      ra.*,
      cm.name AS camera_name,
+     cm.included_lens_name,
      cm.available_stock AS camera_available_stock,
      cm.total_stock AS camera_total_stock,
      lm.name AS lens_name,
